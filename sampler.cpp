@@ -121,6 +121,13 @@ void Sampler::sample_inner_allocations() {
     lbls.set_outer_allocation_at(i, outer_cluster_idx);
   }
   
+  // sum of ALL outer weights, empty components included, needed by
+  // sample_u_up(); compact_all() drops the weights of empty components
+  sum_all_outer_weights = 0.0;
+  for (const auto& [mm, weight] : lbls.get_outer_weights()) {
+    sum_all_outer_weights += weight;
+  }
+
   //compact allocations to ensure contiguity and remove empty clusters
   lbls.compact_all();
 
@@ -335,11 +342,9 @@ void Sampler::sample_inner_weights(){
 
 void Sampler::sample_u_up() {
 
-  double w_un_sum = 0.0;
-  for (const auto& [mm, weight] : lbls.get_outer_weights()) {
-    w_un_sum += weight;
-  }
-  u_up = R::rgamma(params.data.nrow(), 1.0 / w_un_sum);
+  // rate: sum of the weights of all M outer components, taken in
+  // sample_inner_allocations() before the empty ones were dropped
+  u_up = R::rgamma(params.data.nrow(), 1.0 / sum_all_outer_weights);
 
 }
 

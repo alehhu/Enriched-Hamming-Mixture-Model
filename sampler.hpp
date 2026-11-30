@@ -10,6 +10,7 @@ class Sampler {
         const parameters& params;
         labels& lbls;
         double u_up; // auxiliary variable for sampling M
+        double sum_all_outer_weights = 0.0; // rate of u_up: all M outer weights
         NumericVector u_low; // auxiliary variable for sampling S
 
         RNGScope rngScope; // Initialize RNG once for the Sampler instance
