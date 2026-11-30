@@ -204,7 +204,8 @@ void Sampler::sample_S() {
       NumericVector prob(n_prb);
 
       // Pre-calculate terms for this iteration
-      double log_phi_nu = std::log(phi_dir(params.sig_s) * params.nu);
+      // psi(u_m) = (1 + u_m)^(-sig_s) with the inner auxiliary variable of mm
+      double log_phi_nu = std::log(std::pow(u_low[mm] + 1.0, -params.sig_s) * params.nu);
       int h_mm = h_m_extended[mm];
       
       // Calculate log probabilities 
@@ -359,8 +360,9 @@ void Sampler::sample_u_low() {
   // Calculate sumq for each unique value
   for (const auto& [mm, n_mm] : freq_table) {
     double sum_inner_weights = 0.0;
-    for (int local_ss = 0; local_ss < h_m[mm]; local_ss++) {
-      sum_inner_weights += lbls.get_inner_weights().at(mm).at(local_ss);
+    // T_m sums the weights of all S_m inner components, empty ones included
+    for (const auto& [ss, q] : lbls.get_inner_weights().at(mm)) {
+      sum_inner_weights += q;
     }
     
     // Sample u_low[mm] from gamma distribution
