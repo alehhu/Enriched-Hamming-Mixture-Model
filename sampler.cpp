@@ -55,6 +55,13 @@ void Sampler::sample_inner_allocations() {
   
   for (int mm = 0; mm < lbls.get_M(); mm++) {
     double log_w = std::log(lbls.get_outer_weights().at(mm));
+    // the inner weights of component mm are normalised within mm:
+    // P(m, s) is proportional to w_m * q_ms / sum_s' q_ms'
+    double sum_q_mm = 0.0;
+    for (int ss = 0; ss < S[mm]; ss++) {
+      sum_q_mm += lbls.get_inner_weights().at(mm).at(ss);
+    }
+    log_w -= std::log(sum_q_mm);
     
     for (int ss = 0; ss < S[mm]; ss++) {
       int global_idx = start_idx + ss;
