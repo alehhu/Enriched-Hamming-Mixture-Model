@@ -1,3 +1,5 @@
+// [[Rcpp::depends(RcppGSL)]]
+// [[Rcpp::plugins(cpp17)]]
 #include <Rcpp.h>
 #include "sampler.hpp"
 #include "hyperg.hpp"
