@@ -21,6 +21,9 @@ NumericMatrix Sampler::kernel_hamming_rcpp_matrix(NumericMatrix y, std::unordere
         double denominator = std::log(1.0 + attr_ratio);
         val += numerator - denominator;
       }
+#ifdef EHAMM_NO_LIKELIHOOD
+      val = 0.0;   // flat likelihood, used only by tests/prior_recovery.R
+#endif
       out(i, ss) = val;
     }
   }
