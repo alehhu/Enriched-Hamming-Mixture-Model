@@ -8,9 +8,12 @@
 #   2. the chain's visit frequencies match the exact posterior of the outer
 #      partition, of K (outer clusters) and of the total number of inner groups;
 #   3. with a flat likelihood, the same holds for the prior.
-# Usage (from reproduction/): Rscript tests/test_exact.R [iterations]
+# With tau > 0 the same checks are made for Model 2 (hierarchical centres: inner centres
+# c_ms ~ Hamming(zeta_m, tau), summed out); tau = 0 is Model 1 (shared centres).
+# Usage (from reproduction/): Rscript tests/test_exact.R [iterations] [tau]
 args <- commandArgs(trailingOnly = TRUE)
 iter <- if (length(args) >= 1) as.integer(args[1]) else 100000
+tau  <- if (length(args) >= 2) as.numeric(args[2]) else 0
 here <- "src"   # run from reproduction/
 Rcpp::sourceCpp(file.path(here, "ehamm_collapsed.cpp"))
 
@@ -36,8 +39,15 @@ logjoint_R <- function(z, l, flat = FALSE) {
     out <- out + lgamma(gM + N) - lgamma(gM) + logV(N, length(groups), gS, LS)
     for (g in groups) out <- out + lgamma(gS + sum(l[io] == g)) - lgamma(gS)
     if (!flat) for (j in 1:p) {
-      terms <- sapply(1:m[j], function(h) sum(sapply(groups, function(g) {
-        ig <- io[l[io] == g]; logR(j, sum(Y[ig, j] == h), length(ig)) })))
+      # lr[g, h] = log R of inner group g if its centre were h
+      lr <- t(sapply(groups, function(g) { ig <- io[l[io] == g]
+        sapply(1:m[j], function(h) logR(j, sum(Y[ig, j] == h), length(ig))) }))
+      if (length(groups) == 1) lr <- matrix(lr, nrow = 1)
+      if (tau > 0) {   # Model 2: sum each inner centre out under Hamming(zeta, tau)
+        k <- outer(1:m[j], 1:m[j], function(h, z) ifelse(h == z, 1, exp(-1 / tau)))
+        k <- k / (1 + (m[j] - 1) * exp(-1 / tau))      # k[h, zeta] = P(c = h | zeta)
+        terms <- sapply(1:m[j], function(z) sum(log(exp(lr) %*% k[, z])))
+      } else terms <- colSums(lr)                      # Model 1: every inner centre = zeta
       out <- out + log(mean(exp(terms)))
     }
   }
@@ -68,7 +78,7 @@ Z <- do.call(rbind, lapply(states, `[[`, "z")); L <- do.call(rbind, lapply(state
 storage.mode(Z) <- storage.mode(L) <- "integer"
 
 lj_R <- sapply(states, function(s) logjoint_R(s$z, s$l))
-lj_C <- ehamm_log_joint(Y, m, v, w, LM, gM, LS, gS, Z, L)
+lj_C <- ehamm_log_joint(Y, m, v, w, LM, gM, LS, gS, Z, L, tau)
 cat(sprintf("1. max |log joint C++ - R| over all nested partitions: %.2e\n", max(abs(lj_R - lj_C))))
 
 key_outer <- apply(Z, 1, paste, collapse = "")
@@ -79,7 +89,7 @@ summ <- function(lj, label, flat = FALSE) {
   exact_G <- tapply(pr, sapply(seq_len(nrow(Z)), function(r) nrow(unique(cbind(Z[r, ], L[r, ])))), sum)
   set.seed(1)
   fit <- ehamm_collapsed(Y, m, v, w, LM, gM, LS, gS, rep(1L, n), rep(1L, n), iter + 2000, 2000,
-                         flat_likelihood = flat)
+                         flat_likelihood = flat, tau = tau)
   chain_part <- table(factor(apply(fit$z, 1, paste, collapse = ""), levels = names(exact_part))) / nrow(fit$z)
   chain_K <- table(factor(fit$K, levels = names(exact_K))) / length(fit$K)
   chain_G <- table(factor(fit$G, levels = names(exact_G))) / length(fit$G)

@@ -18,6 +18,13 @@
 // HIG marginal of one inner group (Argiento et al. 2025, Prop. 3). V_out and
 // V_in are the mixture-of-finite-mixtures coefficients (Miller and Harrison 2018).
 //
+// Model 2 (hierarchical centres, argument tau > 0). Each inner group s has its own
+// centre c_sj ~ Hamming(zeta_mj, tau) around the outer hypercentre zeta_mj ~ U{1..m_j}.
+// Given zeta the inner centres are independent, so they are summed out too: in the
+// formula above, for each value h of zeta, the factor R_s(h) = I(v + a_sjh, ...) / I(v, w)
+// of inner group s becomes sum_t P(c = t | zeta = h) R_s(t) (function transform()).
+// With tau <= 0 the kernel is a point mass at zeta and Model 1 is recovered.
+//
 // Moves per iteration: one Gibbs sweep over the observations (each observation
 // goes to an existing inner group, a new inner group of an existing outer
 // cluster, or a new outer cluster), then split-merge moves with sequential
@@ -43,6 +50,7 @@ namespace {
 struct Feature {
   int m, off;
   double log_m;
+  double lk0 = 0, lk1 = 0;   // Model 2: log P(c = zeta) and log P(c = h != zeta) under Hamming(zeta, tau)
   std::shared_ptr<const hamm::LogRTable> table;
   std::vector<int> y;
 };
@@ -53,18 +61,23 @@ struct Context {
   hamm::LogVCache Vout, Vin;
   double gM, gS;
   bool flat;
+  double tau;   // > 0: Model 2 (hierarchical centres); <= 0: Model 1 (shared centres)
   Context(IntegerMatrix Y, IntegerVector m, NumericVector v, NumericVector w,
-          double LambdaM, double gammaM, double LambdaS, double gammaS, bool flat_)
+          double LambdaM, double gammaM, double LambdaS, double gammaS, bool flat_, double tau_ = 0)
     : n(Y.nrow()), p(Y.ncol()),
       Vout{gammaM, LambdaM, std::vector<std::vector<double>>(Y.nrow() + 1)},
       Vin{gammaS, LambdaS, std::vector<std::vector<double>>(Y.nrow() + 1)},
-      gM(gammaM), gS(gammaS), flat(flat_) {
+      gM(gammaM), gS(gammaS), flat(flat_), tau(tau_) {
     if (m.size() != p || v.size() != p || w.size() != p) stop("m, v and w must have length p");
     std::map<std::tuple<int, double, double>, std::shared_ptr<const hamm::LogRTable>> tables;
     for (int j = 0; j < p; ++j) {
       auto& t = tables[{m[j], v[j], w[j]}];
       if (!t) t = std::make_shared<hamm::LogRTable>(m[j], v[j], w[j], std::max(1, n));
-      Feature f{m[j], Q, std::log(double(m[j])), t, std::vector<int>(n)};
+      Feature f{m[j], Q, std::log(double(m[j])), 0, 0, t, std::vector<int>(n)};
+      if (tau > 0) {   // Hamming(zeta, tau): P(c = zeta) = 1 / (1 + (m - 1) e^{-1/tau})
+        f.lk0 = -std::log1p((m[j] - 1) * std::exp(-1 / tau));
+        f.lk1 = -1 / tau + f.lk0;
+      }
       for (int i = 0; i < n; ++i) {
         if (Y(i, j) < 1 || Y(i, j) > m[j]) stop("Y outside 1..m");
         f.y[i] = Y(i, j) - 1;
@@ -80,12 +93,13 @@ struct Group {   // inner group
   int outer = -1, size = 0;
   std::vector<int> cnt;      // a_sjh, indexed by category q = off_j + h
   std::vector<double> r;     // log I(v + a, w + size - a) - log I(v, w)
+  std::vector<double> t;     // r transformed by the inner-centre prior (equal to r in Model 1)
 };
 
 struct Outer {   // outer cluster
   bool alive = false;
   int size = 0, ngroups = 0;
-  std::vector<double> S;     // sum of r over its inner groups
+  std::vector<double> S;     // sum of t over its inner groups
   std::vector<double> marg;  // per feature: logsumexp_h S - log m_j
   double margsum = 0;
 };
@@ -99,10 +113,10 @@ class State {
   std::vector<Group> G;
   std::vector<Outer> O;
   int assigned = 0, K = 0, Gtot = 0;
-  std::vector<double> buf;
+  std::vector<double> buf, rbuf, tbuf;
 
   State(Context* ctx, IntegerVector z, IntegerVector l) : c(ctx), grp(ctx->n, -1) {
-    buf.resize(64);
+    buf.resize(64); rbuf.resize(64); tbuf.resize(64);
     std::map<int, int> outer_of;
     std::map<std::pair<int, int>, int> group_of;
     for (int i = 0; i < c->n; ++i) {
@@ -112,6 +126,18 @@ class State {
       auto jt = group_of.find(key);
       int g = jt == group_of.end() ? (group_of[key] = new_group(o)) : jt->second;
       add(i, g);
+    }
+  }
+
+  // Model 2: the inner centre c_s ~ Hamming(zeta, tau) is summed out, so for each value
+  // zeta of the outer hypercentre  t(zeta) = log sum_h P(c = h | zeta) exp(r(h)).
+  // Model 1 (tau <= 0): every inner centre equals zeta and t = r.
+  void transform(const Feature& f, const double* r, double* t) const {
+    if (c->tau <= 0) { for (int h = 0; h < f.m; ++h) t[h] = r[h]; return; }
+    for (int z = 0; z < f.m; ++z) {
+      double others = -INFINITY;
+      for (int h = 0; h < f.m; ++h) if (h != z) others = hamm::logaddexp(others, r[h]);
+      t[z] = hamm::logaddexp(f.lk0 + r[z], f.lk1 + others);
     }
   }
 
@@ -133,7 +159,7 @@ class State {
     if (g < 0) { g = G.size(); G.emplace_back(); }
     Group& X = G[g];
     X.alive = true; X.outer = o; X.size = 0;
-    X.cnt.assign(c->Q, 0); X.r.assign(c->Q, 0.0);  // table(0, 0) = 0
+    X.cnt.assign(c->Q, 0); X.r.assign(c->Q, 0.0); X.t.assign(c->Q, 0.0);  // table(0, 0) = 0, and t = 0
     O[o].ngroups++;
     ++Gtot;
     return g;
@@ -159,10 +185,15 @@ class State {
       for (int h = 0; h < f.m; ++h) {
         const int q = f.off + h;
         const int a = X.cnt[q] + (h == f.y[i] ? delta : 0);
-        const double nr = (*f.table)(X.size + delta, a);
-        Y.S[q] += nr - X.r[q];
-        X.r[q] = nr;
+        X.r[q] = (*f.table)(X.size + delta, a);
         X.cnt[q] = a;
+      }
+      if ((int)tbuf.size() < f.m) tbuf.resize(f.m);
+      transform(f, X.r.data() + f.off, tbuf.data());
+      for (int h = 0; h < f.m; ++h) {
+        const int q = f.off + h;
+        Y.S[q] += tbuf[h] - X.t[q];
+        X.t[q] = tbuf[h];
       }
     }
     X.size += delta;
@@ -194,7 +225,7 @@ class State {
   void detach(int g) {
     const int o = G[g].outer;
     Outer& Y = O[o];
-    for (int q = 0; q < c->Q; ++q) Y.S[q] -= G[g].r[q];
+    for (int q = 0; q < c->Q; ++q) Y.S[q] -= G[g].t[q];
     Y.size -= G[g].size; Y.ngroups--;
     G[g].outer = -1;
     if (Y.ngroups == 0) { Y.alive = false; --K; } else recompute_marg(o);
@@ -202,7 +233,7 @@ class State {
 
   void attach(int g, int o) {
     Outer& Y = O[o];
-    for (int q = 0; q < c->Q; ++q) Y.S[q] += G[g].r[q];
+    for (int q = 0; q < c->Q; ++q) Y.S[q] += G[g].t[q];
     Y.size += G[g].size; Y.ngroups++;
     G[g].outer = o;
     recompute_marg(o);
@@ -215,12 +246,16 @@ class State {
     double tot = 0;
     for (int j = 0; j < c->p; ++j) {
       const Feature& f = c->features[j];
-      if ((int)buf.size() < f.m) buf.resize(f.m);
+      if ((int)buf.size() < f.m) { buf.resize(f.m); rbuf.resize(f.m); tbuf.resize(f.m); }
+      // r of the group with observation i added, then its transform t
+      for (int h = 0; h < f.m; ++h) {
+        const int d = (h == f.y[i]);
+        rbuf[h] = g >= 0 ? (*f.table)(G[g].size + 1, G[g].cnt[f.off + h] + d) : (*f.table)(1, d);
+      }
+      transform(f, rbuf.data(), tbuf.data());
       for (int h = 0; h < f.m; ++h) {
         const int q = f.off + h;
-        const int d = (h == f.y[i]);
-        if (g >= 0) buf[h] = Y.S[q] - G[g].r[q] + (*f.table)(G[g].size + 1, G[g].cnt[q] + d);
-        else buf[h] = Y.S[q] + (*f.table)(1, d);
+        buf[h] = Y.S[q] - (g >= 0 ? G[g].t[q] : 0.0) + tbuf[h];
       }
       tot += hamm::logsumexp(buf.data(), f.m) - f.log_m;
     }
@@ -233,8 +268,9 @@ class State {
     double tot = 0;
     for (int j = 0; j < c->p; ++j) {
       const Feature& f = c->features[j];
-      if ((int)buf.size() < f.m) buf.resize(f.m);
-      for (int h = 0; h < f.m; ++h) buf[h] = (*f.table)(1, h == f.y[i]);
+      if ((int)buf.size() < f.m) { buf.resize(f.m); rbuf.resize(f.m); }
+      for (int h = 0; h < f.m; ++h) rbuf[h] = (*f.table)(1, h == f.y[i]);
+      transform(f, rbuf.data(), buf.data());
       tot += hamm::logsumexp(buf.data(), f.m) - f.log_m;
     }
     return tot;
@@ -254,7 +290,7 @@ class State {
       for (int j = 0; j < c->p; ++j) {
         const Feature& f = c->features[j];
         if ((int)buf.size() < f.m) buf.resize(f.m);
-        for (int h = 0; h < f.m; ++h) buf[h] = Y.S[f.off + h] + G[g].r[f.off + h];
+        for (int h = 0; h < f.m; ++h) buf[h] = Y.S[f.off + h] + G[g].t[f.off + h];
         ms += hamm::logsumexp(buf.data(), f.m) - f.log_m;
       }
     }
@@ -278,11 +314,9 @@ class State {
       if (!X.alive) continue;
       for (int j = 0; j < c->p; ++j) {
         const Feature& f = c->features[j];
-        for (int h = 0; h < f.m; ++h) {
-          const int q = f.off + h;
-          X.r[q] = (*f.table)(X.size, X.cnt[q]);
-          O[X.outer].S[q] += X.r[q];
-        }
+        for (int h = 0; h < f.m; ++h) X.r[f.off + h] = (*f.table)(X.size, X.cnt[f.off + h]);
+        transform(f, X.r.data() + f.off, X.t.data() + f.off);
+        for (int h = 0; h < f.m; ++h) O[X.outer].S[f.off + h] += X.t[f.off + h];
       }
     }
     for (size_t o = 0; o < O.size(); ++o) if (O[o].alive) recompute_marg(o);
@@ -452,8 +486,8 @@ List ehamm_collapsed(IntegerMatrix Y, IntegerVector m, NumericVector v, NumericV
                      double LambdaM, double gammaM, double LambdaS, double gammaS,
                      IntegerVector z_init, IntegerVector l_init, int n_iter, int burnin,
                      int thin = 1, int n_sm_inner = 3, int n_sm_outer = 3,
-                     bool flat_likelihood = false, bool keep_inner = false) {
-  Context ctx(Y, m, v, w, LambdaM, gammaM, LambdaS, gammaS, flat_likelihood);
+                     bool flat_likelihood = false, bool keep_inner = false, double tau = 0) {
+  Context ctx(Y, m, v, w, LambdaM, gammaM, LambdaS, gammaS, flat_likelihood, tau);
   State st(&ctx, z_init, l_init);
   std::vector<int> order(ctx.n);
   std::iota(order.begin(), order.end(), 0);
@@ -492,8 +526,8 @@ List ehamm_collapsed(IntegerMatrix Y, IntegerVector m, NumericVector v, NumericV
 // [[Rcpp::export]]
 NumericVector ehamm_log_joint(IntegerMatrix Y, IntegerVector m, NumericVector v, NumericVector w,
                               double LambdaM, double gammaM, double LambdaS, double gammaS,
-                              IntegerMatrix Z, IntegerMatrix L) {
-  Context ctx(Y, m, v, w, LambdaM, gammaM, LambdaS, gammaS, false);
+                              IntegerMatrix Z, IntegerMatrix L, double tau = 0) {
+  Context ctx(Y, m, v, w, LambdaM, gammaM, LambdaS, gammaS, false, tau);
   NumericVector out(Z.nrow());
   for (int r = 0; r < Z.nrow(); ++r) {
     State st(&ctx, Z(r, _), L(r, _));
