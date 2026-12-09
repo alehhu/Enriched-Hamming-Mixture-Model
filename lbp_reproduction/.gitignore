@@ -1,0 +1,3 @@
+# The LBP data are not distributed with this repository.
+data/*
+!data/README.md

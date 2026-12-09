@@ -1,0 +1,141 @@
+---
+title: "LBP: riproduzione del risultato della tesi di Leone"
+date: "2026-12-09"
+output:
+  html_document:
+    toc: true
+    df_print: kable
+---
+
+```{r setup, include = FALSE}
+# Legge solo risultati già salvati: nessuna catena viene rilanciata.
+# I file vengono da R/run_conditional.R (sampler condizionale), R/run_collapsed.R
+# (sampler collassato) e figure_check/ (lettura della figura 3.12).
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, fig.width = 7, fig.height = 4)
+```
+
+```{r pacchetti}
+library(mcclust)
+source("R/datasets.R")       # needs data/lowbackpain.txt
+d <- load_ds("lbp")          # 425 pazienti completi, 36 variabili binarie
+rand <- function(a, b) arandi(a, b, adjust = FALSE)   # Rand index non aggiustato
+table(d$truth)
+```
+
+Impostazioni della tesi (sezione 3.3.1, p. 53): 25.000 iterazioni (5.000 burn-in),
+$\Lambda_M = 5$, $\Lambda_S = 3$, $\gamma_M = \gamma_S = 0.2247$, HIG $u = 3$, $v = 0.5$, stima minVI.
+La tesi riporta $\hat K = 3$ e "ARI 0.91" (tabella 3.4).
+
+# 1. Sampler collassato con split-merge
+
+Una riga per catena, da `output/collapsed.csv`. Il Rand index è calcolato qui dalle partizioni salvate negli `.rds`.
+`lbp` è il prior della tesi, `lbp_swap` ha $u$ e $v$ scambiati, `lbpv<v>w<w>` è la griglia sul prior HIG.
+
+```{r collassato}
+coll <- read.csv("output/collapsed.csv")
+coll <- subset(coll, startsWith(data, "lbp"))
+coll$Rand <- mapply(function(dat, init, seed) {
+  f <- sprintf("output/collapsed_%s_%s_seed%d.rds", dat, init, seed)
+  if (file.exists(f)) round(rand(readRDS(f)$cl, d$truth), 3) else NA
+}, coll$data, coll$init, coll$seed)
+coll[order(coll$data, coll$init, coll$seed),
+     c("data", "init", "seed", "K_minVI", "K_mode", "P_Kmode", "ARI", "Rand", "mean_logpost")]
+```
+
+## Griglia sul prior HIG: la migliore partizione mai visitata
+
+Per la griglia, `run_collapsed.R` salva anche l'ARI di ogni partizione visitata (`ari_draws`, fino a 2000 draw).
+Se nessuna partizione visitata arriva a 0.91, nessuno stimatore può arrivarci.
+
+```{r griglia}
+fs <- list.files("output", "^collapsed_lbpv.*[.]rds$")
+do.call(rbind, lapply(fs, function(f) {
+  x <- readRDS(file.path("output", f))
+  data.frame(prior = sub("collapsed_(.*)_random.*", "\\1", f),
+             ARI_minVI = round(arandi(x$cl, d$truth), 3),
+             ARI_Binder = round(arandi(x$cl_binder, d$truth), 3),
+             ARI_max_visitato = round(max(x$ari_draws), 3))
+}))
+```
+
+## Traceplot di K: prior della tesi contro prior scambiato
+
+```{r traceplot, fig.height = 6}
+par(mfrow = c(2, 2))
+for (f in c("collapsed_lbp_random_seed1", "collapsed_lbp_swap_random_seed1")) {
+  x <- readRDS(sprintf("output/%s.rds", f))
+  plot(x$K, type = "l", main = f, ylab = "K", xlab = "iterazione")
+  barplot(table(x$K) / length(x$K), main = "P(K | dati)", xlab = "K")
+}
+```
+
+# 2. Sampler condizionale (algoritmi 3.1-3.2 della tesi)
+
+Da `output/conditional.csv`, che salva sia l'ARI sia il Rand (`R/run_conditional.R`).
+`corrected` è il prior della tesi, `corrected_swap` ha $u$ e $v$ scambiati.
+
+```{r condizionale}
+cond <- read.csv("output/conditional.csv")
+cond <- subset(cond, dataset == "lbp" & sampler %in% c("corrected", "corrected_swap"))
+aggregate(cbind(ARI, Rand) ~ sampler + K_minVI, data = cond,
+          FUN = function(z) sprintf("%.2f-%.2f (%d catene)", min(z), max(z), length(z)))
+```
+
+# 3. La partizione della figura 3.12 della tesi
+
+Lo scatter MCA della figura 3.12 è un'immagine ad alta risoluzione nel PDF.
+In `figure_check/` l'MCA è stata rifatta (`mca.R`) e le coordinate sono state allineate ai pixel
+(`blobs.py`, `fit2.R`: errore mediano 4-5 px, raggio dei punti circa 11 px).
+Poi è stato letto il colore di ogni paziente (`samp2.py`). La lettura della figura 3.12 è in `figure_check/fig312_reading.csv`.
+Le figure della tesi non sono nel repository: per rilanciare la pipeline vanno estratte dal PDF (vedi `figure_check/README.md`).
+Un asterisco indica un punto coperto da un punto di un altro colore.
+
+```{r figure, echo = FALSE, out.width = "49%", fig.show = "hold"}
+imgs <- c("figure_check/img-000.png", "figure_check/img-005.png")   # not in the repository
+if (all(file.exists(imgs))) knitr::include_graphics(normalizePath(imgs))
+```
+
+```{r lettura-figura}
+raw <- read.csv("figure_check/fig312_reading.csv")$fig312   # colori letti nella figura 3.12
+fig312 <- sub("[*]", "", raw)       # partizione stimata da Leone
+if (file.exists("figure_check/est.csv")) {   # solo dopo aver rilanciato tutta la pipeline di figure_check
+  fig311 <- sub("[*]", "", read.csv("figure_check/est.csv")$fig311)   # classi vere (controllo del metodo)
+  cat("3.11: ARI", round(arandi(fig311, d$truth), 3), "\n")
+}
+data.frame(figura = "3.12 (stima di Leone)",
+           ARI = round(arandi(fig312, d$truth), 3), Rand = round(rand(fig312, d$truth), 3))
+table(vera = factor(d$truth, labels = c("Central", "Nociceptive", "Peripheral")), figure_3.12 = fig312)
+```
+
+Sulla figura delle classi vere il metodo dà ARI 0.97 (gli errori sono solo punti sovrapposti).
+Sulla figura 3.12: **ARI 0.81, Rand 0.91**. Lo 0.91 della tesi coincide con il Rand index non aggiustato.
+
+Limite superiore, contando come giusti anche i punti ambigui:
+
+```{r limite}
+map <- c("R", "G", "B")              # colore delle classi vere 1, 2, 3
+amb <- grepl("[*]", raw)
+ub <- fig312; ub[amb] <- map[d$truth[amb]]
+c(ambigui = sum(amb), ARI = round(arandi(ub, d$truth), 3), Rand = round(rand(ub, d$truth), 3))
+```
+
+# 4. Le nostre partizioni confrontate con quella di Leone
+
+```{r confronto}
+fs <- list.files("output", "^collapsed_lbp(_swap)?_(random|one|truth)_seed[0-9]+[.]rds$")
+do.call(rbind, lapply(fs, function(f) {
+  cl <- readRDS(file.path("output", f))$cl
+  data.frame(catena = sub("[.]rds$", "", f), K = length(unique(cl)),
+             ARI_verita = round(arandi(cl, d$truth), 3),
+             Rand_verita = round(rand(cl, d$truth), 3),
+             ARI_con_Leone = round(arandi(cl, fig312), 3))
+}))
+```
+
+# Conclusione
+
+- La partizione della figura 3.12 ha ARI 0.81 (al massimo 0.83) e Rand 0.91:
+  lo 0.91 della tabella 3.4 è con ogni probabilità il Rand index non aggiustato.
+- Con $u$ e $v$ scambiati il nostro sampler dà $K = 3$ da ogni partenza, ARI 0.82-0.83 e Rand 0.91-0.92,
+  e una partizione vicina a quella di Leone (ARI 0.90-0.91 con la sua).
+- Con il prior scritto nella tesi la moda dominante è $K = 5$ (ARI circa 0.53).

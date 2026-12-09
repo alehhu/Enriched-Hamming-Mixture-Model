@@ -1,0 +1,18 @@
+lbpv6w0.25: n = 425, p = 36; LambdaM = 5, gammaM = 0.2247, LambdaS = 3, gammaS = 0.2247; init random, seed 1, 3 split-merge per level
+1031 s (0.041 s/iter)
+posterior of K:
+
+    6     7     8     9    10    11 
+0.045 0.444 0.401 0.099 0.010 0.001 
+estimated K: 7   ARI: 0.494   mean inner groups: 15.28   mean log posterior: -6271.8
+acceptance (inner split p/a, inner merge p/a, outer split p/a, outer merge p/a): 45093 940 29836 987 6776 7 58285 8 
+        truth
+estimate   1   2   3
+       1   8  96   1
+       2   0 128   3
+       3   1   9  61
+       4  79   1   0
+       5   0   1  28
+       6   4   0   1
+       7   3   0   1
+ARI of: minVI 0.494, Binder 0.498; visited partitions: max 0.526, 95% quantile 0.504

@@ -1,0 +1,15 @@
+lbp: n = 425, p = 36; LambdaM = 5, gammaM = 0.2247, LambdaS = 3, gammaS = 0.2247; init random, seed 1, 3 split-merge per level
+552 s (0.022 s/iter)
+posterior of K:
+
+    4     5     6     7     8     9 
+0.051 0.715 0.214 0.019 0.001 0.000 
+estimated K: 5   ARI: 0.532   mean inner groups: 10.49   mean log posterior: -6319.3
+acceptance (inner split p/a, inner merge p/a, outer split p/a, outer merge p/a): 56692 740 18285 777 4429 24 55854 26 
+        truth
+estimate   1   2   3
+       1   7  98   1
+       2   0 123   1
+       3   2  12  92
+       4  81   2   0
+       5   5   0   1

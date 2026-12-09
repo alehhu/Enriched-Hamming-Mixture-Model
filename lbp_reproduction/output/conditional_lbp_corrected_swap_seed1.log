@@ -1,0 +1,5 @@
+Time for iteration 1: 0.0496186 seconds
+Time for iteration 5001: 0.0593793 seconds
+Time for iteration 25000: 0.0447155 seconds
+  dataset        sampler seed burnin  iter K_minVI K_mode    ARI   Rand  sec
+1     lbp corrected_swap    1   5000 20000       3      3 0.8204 0.9138 1127
