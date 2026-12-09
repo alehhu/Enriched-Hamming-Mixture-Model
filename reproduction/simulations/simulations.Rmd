@@ -1,0 +1,115 @@
+---
+title: "Simulation studies of Leone's thesis: reproduction"
+output:
+  html_document:
+    toc: true
+    df_print: kable
+---
+
+```{r setup, include = FALSE}
+# Reads only the saved results in output/ (written by ../R/run_sim.R): no chain is run here.
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, fig.width = 8, fig.height = 4)
+```
+
+All runs use the collapsed E-HaMM sampler with split-merge moves (`../src/ehamm_collapsed.cpp`),
+20,000 iterations with 5,000 burn-in, minVI point estimate, and the priors of the thesis (sec. 3.2):
+$\Lambda_M = 5$, $\Lambda_S = 3$, $\gamma_M = \gamma_S = 0.2$, HIG $(v, w) = (4.5, 0.25)$ for $m = 4$ categories.
+Every replicate has its own data set (seed = replicate number). For each one we save both the
+adjusted Rand index (ARI) and the unadjusted Rand index.
+
+```{r helpers}
+# Mode of a vector (the most frequent value); for ARI and Rand, of the values rounded to 2 decimals.
+mode_of <- function(x) { x <- x[!is.na(x)]; if (!length(x)) return(NA); u <- sort(unique(x)); u[which.max(tabulate(match(x, u)))] }
+read_design <- function(d) { f <- file.path("output", paste0(d, ".csv")); if (file.exists(f)) read.csv(f) else NULL }
+summarise <- function(x, by) {
+  do.call(rbind, lapply(split(x, x[by], drop = TRUE), function(g) {
+    out <- g[1, by, drop = FALSE]
+    out$replicates <- nrow(g)
+    out$K_mode <- mode_of(g$K_minVI)
+    out$share_K_true <- round(mean(g$K_minVI == g$K_true), 2)
+    out$ARI_mode <- mode_of(round(g$ARI, 2)); out$ARI_mean <- round(mean(g$ARI), 3)
+    out$Rand_mode <- mode_of(round(g$Rand, 2)); out$Rand_mean <- round(mean(g$Rand), 3)
+    out
+  }))
+}
+```
+
+# 1. Model 1 (shared centres): Tables 3.1-3.2
+
+Three scenarios (Table 3.1, $m = 4$ as in the thesis's simulation script):
+
+1. $K = 3$, two inner groups of 15 and 50 per cluster, $p = 15$, $\sigma = 0.2, 0.5, 0.7, 0.2, 0.5, 0.7$;
+2. $K = 4$, two inner groups of 50 per cluster, $p = 20$, $\sigma = (0.3, 0.5)$ in each cluster;
+3. $K = 3$, inner groups of 15 and 50, $p = 50$, $\sigma = 0.4$ everywhere.
+
+The data are generated with the same algorithm and seeds as Leone's `ham_enr_gen()`.
+
+```{r model1}
+m1 <- read_design("model1")
+if (!is.null(m1)) {
+  s <- summarise(m1, c("scenario", "method"))
+  s$thesis_K <- c(3, 3, 3)[s$scenario]; s$thesis_ARI_mode <- c(0.99, 1, 1)[s$scenario]
+  s
+}
+```
+
+The thesis reports $\hat K = 3$ for scenario 2, whose true $K$ is 4 (Table 3.1); this looks like a typo.
+
+# 2. Network-based dependence: Figures 3.7-3.10
+
+Three clusters of 75 observations, $p = 15$, $m = 4$, each generated from a discretised Gaussian
+graphical model whose graph has edge probability $q$ (same code and seeds as the HMM paper).
+Higher $q$ means stronger dependence between the variables within a cluster.
+Methods: the E-HaMM, the HMM (the same sampler with one inner group per cluster), and K-modes told the true $K = 3$.
+
+```{r network}
+nw <- read_design("network")
+if (!is.null(nw)) summarise(nw, c("scenario", "method"))
+```
+
+```{r network-plots, fig.height = 4.5}
+if (!is.null(nw)) {
+  par(mfrow = c(1, 2))
+  nw$lab <- paste0(nw$method, "\nq=", nw$scenario)
+  boxplot(ARI ~ method + scenario, data = nw, las = 2, ylab = "ARI", xlab = "",
+          main = "ARI by method and q", cex.axis = 0.7)
+  k <- subset(nw, method != "kmodes")
+  tab <- with(k, tapply(K_minVI == 3, list(method, scenario), mean))
+  barplot(tab, beside = TRUE, legend.text = TRUE, ylim = c(0, 1), xlab = "q",
+          ylab = "share of replicates with K-hat = 3", main = "Recovery of K = 3")
+}
+```
+
+# 3. Models 2 and 3 (hierarchical centres): Table 3.3
+
+$K = 3$ clusters of two inner groups of 50 observations, $p = 15$, $m = 4$, the same $\sigma$ for every
+inner group; the centre of cluster $k$ is category $k$. Model 2 puts the prior
+$c_{ms} \sim \text{Hamming}(\zeta_m, \tau)$ on the inner centres, and our sampler sums them out exactly.
+For $\tau = 0.0005$ and $\tau = 0.05$, $e^{-1/\tau} < 2 \cdot 10^{-9}$: every inner centre equals $\zeta_m$.
+Model 2 is then Model 1 (we run $\tau = 0.05$), and Model 3, whose inner groups then share centre and
+scales, has the outer posterior of the HMM (method `m3small`). Model 3 with $\tau = 1$ is not run.
+
+```{r model23}
+m23 <- read_design("model23")
+if (!is.null(m23)) {
+  s <- summarise(m23, c("scenario", "method"))
+  # Table 3.3 of the thesis (K-hat and "ARI")
+  th <- data.frame(scenario = rep(c(0.3, 0.4, 0.5), 3),
+                   method = rep(c("m2t0.05", "m2t1", "m3small"), each = 3),
+                   thesis_K = c(3, 3, 2, 2, 1, 1, 3, 3, 2),
+                   thesis_ARI = c(1, 0.78, 0.78, 0.78, 0.33, 0.33, 1, 0.98, 0.77))
+  merge(s, th, by = c("scenario", "method"), all.x = TRUE)
+}
+```
+
+The "ARI" of Table 3.3 matches the unadjusted Rand index, not the ARI. For three classes of 100
+observations, a single cluster has ARI 0 but Rand 0.331, and merging two classes gives ARI 0.570 but Rand 0.777:
+
+```{r rand-check}
+library(mcclust)
+truth <- rep(1:3, each = 100)
+data.frame(partition = c("one cluster", "two classes merged"),
+           ARI = round(c(arandi(rep(1, 300), truth), arandi(rep(1:2, c(200, 100)), truth)), 3),
+           Rand = round(c(arandi(rep(1, 300), truth, adjust = FALSE),
+                          arandi(rep(1:2, c(200, 100)), truth, adjust = FALSE)), 3))
+```
