@@ -23,5 +23,6 @@ Prior-recovery test (`mu = 3`, `nu = 2`, Gamma shapes 0.5, n = 100):
 Run it with `Rscript tests/prior_recovery.R`; `Rscript tests/reference_outer.R` checks the target with a plain-R
 implementation of the outer level.
 
-The folder [`lbp_reproduction/`](lbp_reproduction/) reproduces the low back pain analysis of the thesis
-(Section 3.3.1) with this sampler and with a collapsed sampler with split-merge moves.
+The folder [`reproduction/`](reproduction/) reproduces the experiments of Chapter 3 of the thesis
+(low back pain, simulation studies, USPS) with this sampler and with a collapsed sampler with
+split-merge moves; start from its README.

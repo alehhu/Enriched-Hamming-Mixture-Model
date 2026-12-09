@@ -5,7 +5,7 @@
 # connected blobs. Output: img-*.png.blobs.csv, one row per blob with its
 # colour, centre (x, y) and size n in pixels (two overlapping dots give one
 # large blob). Next step: fit2.R.
-# Run from lbp_reproduction/figure_check:  python3 blobs.py
+# Run from reproduction/lbp/figure_check:  python3 blobs.py
 import numpy as np, csv, sys
 from PIL import Image
 from collections import deque

@@ -6,7 +6,7 @@
 # Analysis (MCA). We recompute the same MCA, so we know where each patient
 # sits in the plots. Next steps: blobs.py, fit2.R, samp2.py.
 #
-# Run from lbp_reproduction/figure_check:  Rscript mca.R
+# Run from reproduction/lbp/figure_check:  Rscript mca.R
 # Output: mca.csv with columns d1, d2 (MCA coordinates) and g (true class).
 # =============================================================================
 library(FactoMineR)      # provides MCA()

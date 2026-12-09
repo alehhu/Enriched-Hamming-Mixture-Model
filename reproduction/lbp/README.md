@@ -3,6 +3,7 @@
 Leone's thesis (Section 3.3.1, Table 3.4) reports that the E-HaMM with shared centres finds
 $\hat K = 3$ clusters on the low back pain (LBP) data, with "ARI 0.91" against the expert diagnosis.
 This folder reproduces that analysis with two samplers and explains the number.
+The shared code (samplers, data loader, tests) is in `../R`, `../src` and `../tests`; see `../README.md`.
 
 **Main findings**
 
@@ -35,12 +36,9 @@ Notation: $v$ counts matches and $w$ mismatches in the HIG prior; the thesis cal
 
 | path | what |
 |---|---|
-| `R/datasets.R` | loads the data and the priors (`lbp`, `lbp_swap`, `lbpv<v>w<w>`) |
-| `R/run_conditional.R` | conditional sampler (thesis Algorithms 3.1-3.2, the corrected code in the repository root) |
-| `R/run_collapsed.R` | collapsed sampler with split-merge moves |
-| `src/ehamm_collapsed.cpp`, `src/hamming.h` | the collapsed sampler (`hamming.h` comes from the HaMM-SEP-C code of the group) |
-| `src/ehamm_build.cpp` | compiles the conditional sampler of the repository root |
-| `tests/test_exact.R` | checks the collapsed sampler against the exact posterior on a small data set |
+| `../R/datasets.R` | loads the data and the priors (`lbp`, `lbp_swap`, `lbpv<v>w<w>`) |
+| `../R/run_conditional.R` | conditional sampler (thesis Algorithms 3.1-3.2, the corrected code in the repository root) |
+| `../R/run_collapsed.R` | collapsed sampler with split-merge moves |
 | `figure_check/` | reading of Figure 3.12 of the thesis (see its README) |
 | `output/` | all results: `collapsed.csv` and `conditional.csv` (one row per chain), `.rds` files and logs |
 | `LBP_reproduction.Rmd`, `LBP_riproduzione.Rmd` | the notebooks, which read only `output/` |
@@ -48,11 +46,11 @@ Notation: $v$ counts matches and $w$ mismatches in the HIG prior; the thesis cal
 
 ## How to run
 
-The data are not in the repository: put `lowbackpain.txt` in `data/`. Then, from this folder:
+The data are not in the repository: put `lowbackpain.txt` in `data/`. Then, from `reproduction/`
+(the parent folder):
 
     Rscript R/run_collapsed.R lbp_swap random 1 5000 20000     # one collapsed chain, about 8 minutes
     EHAMM_SWAP=1 Rscript R/run_conditional.R 1                 # one conditional chain, about 20 minutes
-    Rscript tests/test_exact.R                                 # exact check of the collapsed sampler
 
 Each run appends one row to `output/collapsed.csv` or `output/conditional.csv`.
 R packages: Rcpp, RcppGSL (and the GSL library), mcclust, mcclust.ext, FactoMineR, rmarkdown.

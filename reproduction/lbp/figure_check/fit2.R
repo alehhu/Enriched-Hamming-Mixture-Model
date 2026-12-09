@@ -13,7 +13,7 @@
 # since there the colour is the true class.
 # Result: median error 4-5 px, while a dot has a radius of about 11 px.
 #
-# Run from lbp_reproduction/figure_check:  Rscript fit2.R
+# Run from reproduction/lbp/figure_check:  Rscript fit2.R
 # Output: cal.rds with the two maps (the coefficients are copied into samp2.py).
 # =============================================================================
 d <- read.csv("mca.csv")

@@ -9,15 +9,15 @@ output:
 
 ```{r setup, include = FALSE}
 # Legge solo risultati già salvati: nessuna catena viene rilanciata.
-# I file vengono da R/run_conditional.R (sampler condizionale), R/run_collapsed.R
+# I file vengono da ../R/run_conditional.R (sampler condizionale), ../R/run_collapsed.R
 # (sampler collassato) e figure_check/ (lettura della figura 3.12).
 knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, fig.width = 7, fig.height = 4)
 ```
 
 ```{r pacchetti}
 library(mcclust)
-source("R/datasets.R")       # needs data/lowbackpain.txt
-d <- load_ds("lbp")          # 425 pazienti completi, 36 variabili binarie
+source("../R/datasets.R")    # needs data/lowbackpain.txt
+d <- load_ds("lbp", file = "data/lowbackpain.txt")          # 425 pazienti completi, 36 variabili binarie
 rand <- function(a, b) arandi(a, b, adjust = FALSE)   # Rand index non aggiustato
 table(d$truth)
 ```
@@ -71,7 +71,7 @@ for (f in c("collapsed_lbp_random_seed1", "collapsed_lbp_swap_random_seed1")) {
 
 # 2. Sampler condizionale (algoritmi 3.1-3.2 della tesi)
 
-Da `output/conditional.csv`, che salva sia l'ARI sia il Rand (`R/run_conditional.R`).
+Da `output/conditional.csv`, che salva sia l'ARI sia il Rand (`../R/run_conditional.R`).
 `corrected` è il prior della tesi, `corrected_swap` ha $u$ e $v$ scambiati.
 
 ```{r condizionale}

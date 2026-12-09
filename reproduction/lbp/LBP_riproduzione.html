@@ -376,8 +376,8 @@ nostre partizioni confrontate con quella di Leone</a></li>
 </div>
 
 <pre class="r"><code>library(mcclust)
-source(&quot;R/datasets.R&quot;)       # needs data/lowbackpain.txt
-d &lt;- load_ds(&quot;lbp&quot;)          # 425 pazienti completi, 36 variabili binarie
+source(&quot;../R/datasets.R&quot;)    # needs data/lowbackpain.txt
+d &lt;- load_ds(&quot;lbp&quot;, file = &quot;data/lowbackpain.txt&quot;)          # 425 pazienti completi, 36 variabili binarie
 rand &lt;- function(a, b) arandi(a, b, adjust = FALSE)   # Rand index non aggiustato
 table(d$truth)</code></pre>
 <pre><code>## 
@@ -741,7 +741,7 @@ for (f in c(&quot;collapsed_lbp_random_seed1&quot;, &quot;collapsed_lbp_swap_ran
 <div id="sampler-condizionale-algoritmi-3.1-3.2-della-tesi" class="section level1">
 <h1>2. Sampler condizionale (algoritmi 3.1-3.2 della tesi)</h1>
 <p>Da <code>output/conditional.csv</code>, che salva sia l’ARI sia il
-Rand (<code>R/run_conditional.R</code>). <code>corrected</code> è il
+Rand (<code>../R/run_conditional.R</code>). <code>corrected</code> è il
 prior della tesi, <code>corrected_swap</code> ha <span class="math inline">\(u\)</span> e <span class="math inline">\(v\)</span> scambiati.</p>
 <pre class="r"><code>cond &lt;- read.csv(&quot;output/conditional.csv&quot;)
 cond &lt;- subset(cond, dataset == &quot;lbp&quot; &amp; sampler %in% c(&quot;corrected&quot;, &quot;corrected_swap&quot;))

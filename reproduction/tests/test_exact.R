@@ -8,10 +8,10 @@
 #   2. the chain's visit frequencies match the exact posterior of the outer
 #      partition, of K (outer clusters) and of the total number of inner groups;
 #   3. with a flat likelihood, the same holds for the prior.
-# Usage (from lbp_reproduction/): Rscript tests/test_exact.R [iterations]
+# Usage (from reproduction/): Rscript tests/test_exact.R [iterations]
 args <- commandArgs(trailingOnly = TRUE)
 iter <- if (length(args) >= 1) as.integer(args[1]) else 100000
-here <- "src"   # run from lbp_reproduction/
+here <- "src"   # run from reproduction/
 Rcpp::sourceCpp(file.path(here, "ehamm_collapsed.cpp"))
 
 set.seed(3)

@@ -7,10 +7,10 @@
 # so it is much lower when one class is large (here 235 of 425 are Nociceptive).
 # Result: ARI 0.812, Rand 0.910 (upper bound 0.826 and 0.916, as in ub.R).
 #
-# Run from lbp_reproduction/figure_check:  Rscript rand.R
+# Run from reproduction/lbp/figure_check:  Rscript rand.R
 # =============================================================================
 suppressMessages(library(mcclust))
-source("../R/datasets.R"); truth <- load_ds("lbp", file = "../data/lowbackpain.txt")$truth
+source("../../R/datasets.R"); truth <- load_ds("lbp", file = "../data/lowbackpain.txt")$truth
 e <- read.csv("fig312_reading.csv")       # colours read in Figure 3.12 (see ub.R)
 b <- sub("[*]", "", e$fig312)
 # Rand index by hand: A[i, j] is TRUE if i and j are in the same group;

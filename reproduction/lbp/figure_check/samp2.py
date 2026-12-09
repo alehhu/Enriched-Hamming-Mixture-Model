@@ -5,7 +5,7 @@
 # a "*" is added when more than one colour is seen there (an overlapping dot).
 # Output: est.csv with the true class and the readings of Figures 3.11 and 3.12.
 # Next step: ari.R, ub.R, rand.R.
-# Run from lbp_reproduction/figure_check:  python3 samp2.py
+# Run from reproduction/lbp/figure_check:  python3 samp2.py
 import numpy as np, csv
 from PIL import Image
 from collections import Counter

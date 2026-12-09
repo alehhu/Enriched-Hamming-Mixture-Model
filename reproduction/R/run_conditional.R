@@ -13,11 +13,11 @@
 # Point estimate: minVI on the outer allocations; ARI with mcclust::arandi
 #   (adjusted), and the unadjusted Rand index with arandi(..., adjust = FALSE).
 #
-# Usage (from lbp_reproduction/, in a terminal):
+# Usage (from reproduction/, in a terminal):
 #   [EHAMM_SWAP=1] Rscript R/run_conditional.R <seed> [burnin] [iter after burn-in]
 #   EHAMM_SWAP=1 swaps the two HIG hyperparameters (sampler label gets "_swap").
 #   Example: EHAMM_SWAP=1 Rscript R/run_conditional.R 1
-# One row per run is appended to output/conditional.csv.
+# One row per run is appended to lbp/output/conditional.csv.
 #
 # R reminders for Python users:
 #   x <- 3          assignment (like x = 3)
@@ -94,6 +94,6 @@ row <- data.frame(dataset = "lbp", sampler = paste0("corrected", if (Sys.getenv(
 
 # ---- 7. Save -------------------------------------------------------------------
 # Append the row to the csv; write the header only if the file does not exist yet.
-out <- file.path("output", "conditional.csv")
+out <- file.path("lbp", "output", "conditional.csv")
 write.table(row, out, sep = ",", append = file.exists(out), col.names = !file.exists(out), row.names = FALSE)
 print(row)

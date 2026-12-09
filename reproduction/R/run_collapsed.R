@@ -11,15 +11,15 @@
 #
 # Usage (from a terminal):
 #   Rscript run_collapsed.R <data> <init> <seed> <burnin> <iter> [LambdaS] [gammaS] [n_sm]
-#   data: lbp, lbp_swap or lbpv<v>w<w> (see R/datasets.R)
+#   data: lbp, lbp_swap, lbpv<v>w<w>, usps5, usps5_swap or usps5v<v>w<w> (see R/datasets.R)
 #   init: random (8 outer x 4 inner, random allocations, as the conditional runs),
 #         one (a single outer cluster with a single inner group), truth (the true
 #         classes, one inner group each; a diagnostic only)
 #   LambdaS, gammaS: inner prior (default 3 and 0.2247071, as in the thesis)
 #   n_sm: split-merge attempts per level and iteration (default 3; 0 = Gibbs only)
-#   Run from lbp_reproduction/, e.g.: Rscript R/run_collapsed.R lbp_swap random 1 5000 20000
-# Saves output/collapsed_<data>_<init>_seed<seed>[_sm<n_sm>].rds and appends a
-# row to output/collapsed.csv.
+#   Run from reproduction/, e.g.: Rscript R/run_collapsed.R lbp_swap random 1 5000 20000
+# Saves <exp>/output/collapsed_<data>_<init>_seed<seed>[_sm<n_sm>].rds and appends a
+# row to <exp>/output/collapsed.csv, where <exp> is lbp or usps.
 # =============================================================================
 
 # ---- 1. Arguments, data, prior -------------------------------------------------
@@ -27,6 +27,7 @@ args <- commandArgs(trailingOnly = TRUE)          # like sys.argv[1:]
 name <- args[1]; init <- args[2]; seed <- as.integer(args[3])
 burnin <- as.integer(args[4]); iter <- as.integer(args[5])
 source("R/datasets.R")                            # defines load_ds()
+outdir <- if (startsWith(name, "usps")) "usps/output" else "lbp/output"   # where results go
 d <- load_ds(name)                                # list with Y, m, truth, v, w, LambdaM, gammaM
 # Inner-level prior: from the command line if given, otherwise the thesis values.
 LambdaS <- if (length(args) >= 6) as.numeric(args[6]) else 3
@@ -92,12 +93,12 @@ cat(sprintf("ARI of: minVI %.3f, Binder %.3f; visited partitions: max %.3f, 95%%
 tag <- sprintf("%s_%s_seed%d%s", name, init, seed, if (n_sm != 3) paste0("_sm", n_sm) else "")
 saveRDS(list(z = fit$z[keep, ], ari_draws = ari_draws, cl_binder = cl_b, K = fit$K, G = fit$G, logpost = fit$logpost, cl = cl, accept = fit$accept,
              z_last = fit$z_last, l_last = fit$l_last, sec = sec, args = args),
-        file.path("output", paste0("collapsed_", tag, ".rds")))
-# One summary row appended to output/collapsed.csv (header only if the file is new).
+        file.path(outdir, paste0("collapsed_", tag, ".rds")))
+# One summary row appended to <exp>/output/collapsed.csv (header only if the file is new).
 row <- data.frame(data = name, init = init, seed = seed, burnin = burnin, iter = iter, n_sm = n_sm,
                   LambdaS = LambdaS, gammaS = gammaS, K_minVI = length(unique(cl)),
                   K_mode = as.integer(names(which.max(pk))), P_Kmode = round(max(pk), 3),
                   ARI = round(ari, 4), mean_G = round(mean(fit$G), 2),
                   mean_logpost = round(mean(fit$logpost), 1), sec = round(sec))
-out <- file.path("output", "collapsed.csv")
+out <- file.path(outdir, "collapsed.csv")
 write.table(row, out, sep = ",", append = file.exists(out), col.names = !file.exists(out), row.names = FALSE)

@@ -7,7 +7,7 @@
 #   Figure 3.11 vs truth: a check of the method (it should be close to 1).
 #   Figure 3.12 vs truth: the ARI of Leone's estimated partition.
 #
-# Run from lbp_reproduction/figure_check:  Rscript ari.R
+# Run from reproduction/lbp/figure_check:  Rscript ari.R
 # =============================================================================
 library(mcclust)                          # arandi() = adjusted Rand index
 e <- read.csv("est.csv")

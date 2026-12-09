@@ -4,10 +4,10 @@
 # ARI with Leone's partition. A high ARI with Leone means we found the same
 # partition she shows in the thesis.
 #
-# Run from lbp_reproduction/figure_check:  Rscript cmp.R
+# Run from reproduction/lbp/figure_check:  Rscript cmp.R
 # =============================================================================
 suppressMessages(library(mcclust))
-source("../R/datasets.R"); truth <- load_ds("lbp", file = "../data/lowbackpain.txt")$truth
+source("../../R/datasets.R"); truth <- load_ds("lbp", file = "../data/lowbackpain.txt")$truth
 leo <- sub("[*]", "", read.csv("fig312_reading.csv")$fig312)   # Leone's partition
 fs <- list.files("../output", "^collapsed_lbp.*rds$", full.names = TRUE)   # all LBP chains
 for (f in fs) {
